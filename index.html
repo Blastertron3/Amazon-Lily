@@ -67,6 +67,8 @@ body{font-family:Georgia,"Times New Roman",serif;background:#1a1a1a;color:#e8e2d
 </div><div class="status" id="status" role="status" aria-live="polite"></div>
 </aside>
 <main class="preview" id="preview"></main>
+<script src="vendor/html2canvas.min.js"></script>
+<script src="vendor/jspdf.umd.min.js"></script>
 <script>
 "use strict";
 const RARITY={common:{stars:"★",color:"var(--common)"},uncommon:{stars:"★★",color:"var(--uncommon)"},rare:{stars:"★★★",color:"var(--rare)"},legendary:{stars:"★★★★",color:"var(--legendary)"}};
@@ -125,7 +127,42 @@ function standaloneHTML(cardData=cards){
 function openPreview(){const w=window.open("","_blank");if(!w){alert("Please allow pop-ups to open the preview.");return}w.document.open();w.document.write(standaloneHTML());w.document.close()}
 $("btn-preview").addEventListener("click",openPreview);
 $("btn-print").addEventListener("click",()=>window.print());
-$("btn-pdf").addEventListener("click",()=>{const w=window.open("","_blank");if(!w){alert("Please allow pop-ups to save as PDF.");return}w.document.open();w.document.write(standaloneHTML());w.document.close();setTimeout(()=>{w.focus();w.print()},400)});
+$("btn-pdf").addEventListener("click",async()=>{
+ const btn=$("btn-pdf");
+ if(!window.html2canvas||!window.jspdf){alert("The PDF libraries could not load.");return}
+ btn.disabled=true;
+ status("Rendering PDF…");
+ try{
+  const pdf=new window.jspdf.jsPDF({orientation:"portrait",unit:"pt",format:"letter"});
+  const cardWidth=180,cardHeight=252;
+  const marginX=(612-(3*cardWidth))/2,marginY=(792-(3*cardHeight))/2;
+  const sourceCards=Array.from(previewEl.querySelectorAll(".card"));
+  for(let i=0;i<sourceCards.length;i++){
+   if(i>0&&i%9===0)pdf.addPage();
+   const position=i%9;
+   const clone=sourceCards[i].cloneNode(true);
+   clone.style.outline="none";
+   clone.style.boxShadow="none";
+   clone.style.position="fixed";
+   clone.style.left="-1000px";
+   clone.style.top="0";
+   clone.style.zIndex="-1";
+   document.body.appendChild(clone);
+   const canvas=await window.html2canvas(clone,{scale:2,useCORS:true,backgroundColor:"#f4f0e6",logging:false});
+   clone.remove();
+   const col=position%3,row=Math.floor(position/3);
+   const x=marginX+(col*cardWidth),y=marginY+(row*cardHeight);
+   pdf.addImage(canvas.toDataURL("image/png"),"PNG",x,y,cardWidth,cardHeight);
+  }
+  pdf.save("gacha-cards.pdf");
+  status("PDF download started.");
+ }catch(err){
+  alert("Could not create the PDF. "+(err?.message||"Please try again."));
+  status("PDF could not be created.");
+ }finally{
+  btn.disabled=false;
+ }
+});
 async function imageToDataURL(url){
  const response=await fetch(url);if(!response.ok)throw new Error("HTTP "+response.status);
  const blob=await response.blob();if(!blob.type.startsWith("image/"))throw new Error("Not an image");

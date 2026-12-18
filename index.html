@@ -21,7 +21,11 @@ body{font-family:Georgia,"Times New Roman",serif;background:#1a1a1a;color:#e8e2d
 .hex-editor{display:flex;gap:12px;align-items:center;font-size:8pt}.hex-editor label{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:7pt;color:#a89e88}.hex-editor input{accent-color:#C9A227}
 .actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px;padding-top:12px;border-top:1px solid #3a3a3a}.actions button.danger{background:#5a2020;border-color:#7a2a2a;color:#f0c8c8}.actions button:hover,.card-picker button:hover,.preview-toolbar button:hover{filter:brightness(1.15)}
 .preview{background:#1a1a1a;padding:20px;display:flex;flex-wrap:wrap;gap:16px;align-content:flex-start;overflow-y:auto;height:100vh}
-.card{width:2.5in;height:3.5in;flex:0 0 2.5in;background:var(--parchment);border:2px solid var(--ink);border-radius:8px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 4px 12px rgba(0,0,0,.5);position:relative;color:var(--ink)}
+.card-item{display:flex;flex-direction:column;align-items:center;gap:8px}
+.card-download{font-family:inherit;font-size:8pt;padding:5px 9px;background:#333;color:#e8e2d4;border:1px solid #4a4a4a;border-radius:4px;cursor:pointer}
+.card-download:hover{filter:brightness(1.15)}
+.card-download:disabled{opacity:.6;cursor:wait}
+.card{width:2.5in;height:3.5in;flex:none;background:var(--parchment);border:2px solid var(--ink);border-radius:8px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 4px 12px rgba(0,0,0,.5);position:relative;color:var(--ink)}
 .header{display:flex;justify-content:space-between;align-items:center;padding:4px 8px;background:var(--ink);color:var(--parchment);height:.32in;flex-shrink:0}
 .name{font-size:9pt;font-weight:bold;letter-spacing:.5px}.rarity{font-size:8pt}
 .art{flex:0 0 1.35in;margin:4px 6px;border:1px solid var(--ink);border-radius:4px;background:#d8d0bc;display:flex;align-items:center;justify-content:center;font-size:7pt;color:#6a6250;font-style:italic;overflow:hidden;text-align:center;padding:4px}
@@ -40,7 +44,7 @@ body{font-family:Georgia,"Times New Roman",serif;background:#1a1a1a;color:#e8e2d
 .status{font-size:8pt;color:#c9a227;margin-top:8px;min-height:1em}
 .preview-toolbar{width:100%;display:flex;align-items:center;gap:12px;color:#c9c1b2;font:9pt Arial,sans-serif}
 .preview-toolbar p{font-size:8pt;color:#a89e88}
-@media print{body{display:block;background:white}.editor,.preview-toolbar{display:none!important}.preview{background:white;padding:0;gap:.1in;height:auto;overflow:visible}.card{box-shadow:none;page-break-inside:avoid;break-inside:avoid}@page{size:letter;margin:.4in}}
+@media print{body{display:block;background:white}.editor,.preview-toolbar,.card-download{display:none!important}.preview{background:white;padding:0;gap:.1in;height:auto;overflow:visible}.card-item{display:block}.card{box-shadow:none;page-break-inside:avoid;break-inside:avoid}@page{size:letter;margin:.4in}}
 @media(max-width:720px){body{grid-template-columns:1fr}.editor{height:auto;position:static;border-right:none;border-bottom:2px solid #3a3a3a}.preview{height:auto;min-height:60vh;justify-content:center}}
 </style>
 </head>
@@ -63,7 +67,6 @@ body{font-family:Georgia,"Times New Roman",serif;background:#1a1a1a;color:#e8e2d
 <button class="primary" id="btn-add">+ New Card</button><button class="danger" id="btn-delete">Delete Card</button>
 <button id="btn-preview">Preview Cards</button><button id="btn-print">Print</button>
 <button class="primary" id="btn-pdf">Save as PDF</button><button class="primary" id="btn-export">Export HTML</button>
-<button id="btn-images">Download Images</button>
 </div><div class="status" id="status" role="status" aria-live="polite"></div>
 </aside>
 <main class="preview" id="preview"></main>
@@ -93,7 +96,35 @@ function cardHTML(c){
  <div class="pips">${pipRows}</div><div class="keyword">${esc(c.keyword)}</div><div class="flavor">${esc(c.flavor)}</div>
  <div class="footer"><span>${esc(c.id)}</span><div class="promo">${hexes}</div></div>`;
 }
-function renderPreview(){previewEl.innerHTML="";cards.forEach((c,i)=>{const div=document.createElement("div");div.className="card";if(i===activeIndex)div.style.outline="3px solid #C9A227";div.innerHTML=cardHTML(c);div.addEventListener("click",()=>{activeIndex=i;renderAll()});previewEl.appendChild(div)})}
+function renderPreview(){previewEl.innerHTML="";cards.forEach((c,i)=>{
+ const item=document.createElement("div");item.className="card-item";
+ const div=document.createElement("div");div.className="card";
+ if(i===activeIndex)div.style.outline="3px solid #C9A227";
+ div.innerHTML=cardHTML(c);
+ div.addEventListener("click",()=>{activeIndex=i;renderAll()});
+ const download=document.createElement("button");
+ download.type="button";download.className="card-download";download.textContent="Download PNG";
+ download.addEventListener("click",e=>{e.stopPropagation();downloadCardPNG(div,c,download)});
+ item.append(div,download);previewEl.appendChild(item);
+})}
+async function downloadCardPNG(card,c,button){
+ if(!window.html2canvas){alert("The image library could not load.");return}
+ button.disabled=true;
+ const originalOutline=card.style.outline;
+ card.style.outline="none";
+ try{
+  const canvas=await window.html2canvas(card,{scale:3,useCORS:true,backgroundColor:"#f4f0e6",logging:false});
+  const link=document.createElement("a");
+  link.href=canvas.toDataURL("image/png");
+  link.download=(c.name||c.id||"card").replace(/[^a-z0-9_-]/gi,"_")+".png";
+  document.body.appendChild(link);link.click();link.remove();
+  status(`Downloaded ${link.download}.`);
+ }catch(err){
+  alert("Could not create the card image. "+(err?.message||"Please try again."));
+ }finally{
+  card.style.outline=originalOutline;button.disabled=false;
+ }
+}
 function renderPicker(){pickerEl.innerHTML="";cards.forEach((c,i)=>{const b=document.createElement("button");b.textContent=c.name||"(unnamed)";b.className=i===activeIndex?"active":"";b.addEventListener("click",()=>{activeIndex=i;renderAll()});pickerEl.appendChild(b)})}
 function renderForm(){
  const c=cards[activeIndex];if(!c)return;
@@ -175,18 +206,6 @@ $("btn-export").addEventListener("click",async()=>{
   for(const c of exportCards){const art=String(c.art||"").trim();if(/^https?:\/\//i.test(art)){try{c.art=await imageToDataURL(art)}catch(err){throw new Error(`Could not embed artwork for "${c.name}". The image host may block downloads (CORS). Upload that image from your device and export again.`)}}}
   const blob=new Blob([standaloneHTML(exportCards)],{type:"text/html;charset=utf-8"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="gacha-cards.html";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);status("HTML exported with artwork embedded.");
  }catch(err){alert(err.message);status("Export could not be completed.")}finally{btn.disabled=false}
-});
-$("btn-images").addEventListener("click",async()=>{
- let downloaded=0,failed=0;
- for(let i=0;i<cards.length;i++){
-  const art=String(cards[i].art||"").trim();if(!/^(https?:\/\/|data:image)/i.test(art))continue;
-  try{
-   let blob;if(/^data:image/i.test(art)){const r=await fetch(art);blob=await r.blob()}else{const r=await fetch(art);if(!r.ok)throw new Error();blob=await r.blob()}
-   const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=(cards[i].name||`card-${i+1}`).replace(/[^a-z0-9_-]/gi,"_")+".image";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);downloaded++;
-  }catch{failed++}
- }
- status(`Image downloads started: ${downloaded}; blocked or unavailable: ${failed}.`);
- if(failed)alert(`${failed} image(s) could not be downloaded. Some image hosts block browser downloads. Upload those images directly to embed them.`);
 });
 renderAll();
 </script>
